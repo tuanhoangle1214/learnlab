@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import {
+import { BookOpen,
   User,
   Bell,
   Shield,
@@ -13,7 +13,7 @@ import {
   Monitor,
   Save,
   Loader2,
-} from 'lucide-react';
+ } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -239,7 +239,7 @@ export function SettingsContent() {
                   ].map(({ value, label, icon: Icon }) => (
                     <Button
                       key={value}
-                      variant={theme === value ? 'default' : 'outline'}
+                      variant={theme === value ? 'primary' : 'outline'}
                       className="h-20 flex-col gap-2"
                       onClick={() => handleThemeChange(value)}
                     >
