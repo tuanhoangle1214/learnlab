@@ -1,0 +1,601 @@
+// Prisma Schema for LearnLab - SQLite Local Development
+// Run: npx prisma db push --schema=prisma/schema.sqlite.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS (SQLite stores as TEXT)
+// ============================================
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DocumentStatus {
+  UPLOADING
+  UPLOADED
+  PROCESSING
+  PROCESSED
+  FAILED
+  ARCHIVED
+}
+
+enum LearningMode {
+  QUICK
+  DEEP
+  VISUAL
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+  MATCHING
+  FLASHCARD
+  ESSAY
+  CALCULATION
+  APPLICATION
+}
+
+enum DifficultyLevel {
+  RECOGNITION
+  UNDERSTANDING
+  APPLICATION
+  ADVANCED
+}
+
+enum BloomLevel {
+  REMEMBER
+  UNDERSTAND
+  APPLY
+  ANALYZE
+  EVALUATE
+  CREATE
+}
+
+enum PracticeMode {
+  PRACTICE
+  QUIZ
+  EXAM
+  SPACED_REPETITION
+}
+
+enum VisualizationType {
+  MINDMAP
+  FLOWCHART
+  CHART
+  DIAGRAM_2D
+  DIAGRAM_3D
+  SIMULATION
+  ANIMATION
+  VIRTUAL_EXPERIMENT
+  PARAMETER_GRAPH
+  MOLECULAR_MODEL
+  CIRCUIT_DIAGRAM
+  VECTOR_FIELD
+  PHASE_PORTRAIT
+}
+
+enum TopicStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  MASTERED
+  NEEDS_REVIEW
+}
+
+enum SpacedRepetitionStatus {
+  NEW
+  LEARNING
+  REVIEW
+  MASTERED
+}
+
+enum NotificationType {
+  STUDY_REMINDER
+  REVIEW_DUE
+  ACHIEVEMENT
+  RECOMMENDATION
+  SYSTEM
+}
+
+enum AchievementType {
+  STREAK
+  MASTERY
+  COMPLETION
+  SPEED
+  CONSISTENCY
+}
+
+// ============================================
+// CORE MODELS
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String?
+  avatar        String?
+  role          UserRole  @default(USER)
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts            Account[]
+  sessions            Session[]
+  documents           Document[]
+  subjects            Subject[]
+  lessons             Lesson[]
+  lessonProgress      LessonProgress[]
+  practiceSessions    PracticeSession[]
+  progress            ProgressData?
+  tutorSessions       TutorSession[]
+  tutorMessages       TutorMessage[]
+  notifications       Notification[]
+  achievements        Achievement[]
+  srItems             SpacedRepetitionItem[]
+  preferences         UserPreferences?
+  visualizations      Visualization[]
+  knowledgeMaps       KnowledgeMap[]
+  practiceQuestions   PracticeQuestion[]
+
+  @@index([email])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model UserPreferences {
+  id                 String       @id @default(cuid())
+  userId             String       @unique
+  theme              String       @default("system")
+  language           String       @default("vi")
+  learningMode       LearningMode @default(DEEP)
+  notifications      Boolean      @default(true)
+  spacedRepetition   Boolean      @default(true)
+  studyReminderTime  String?      // "HH:mm" format
+  dailyGoalMinutes   Int          @default(30)
+  autoPlayNext       Boolean      @default(false)
+  soundEnabled       Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================
+// SUBJECTS & DOCUMENTS
+// ============================================
+
+model Subject {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  code        String
+  description String   @db.Text
+  color       String   @default("#6366f1")
+  icon        String   @default("book-open")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents   Document[]
+  lessons     Lesson[]
+  knowledgeMaps KnowledgeMap[]
+  progress    ProgressData[]
+  tutorSessions TutorSession[]
+
+  @@index([userId])
+  @@unique([userId, code])
+}
+
+model Document {
+  id            String         @id @default(cuid())
+  userId        String
+  subjectId     String?
+  title         String
+  originalName  String
+  filePath      String
+  fileSize      Int            @default(0)  // SQLite doesn't have BigInt
+  mimeType      String
+  pageCount     Int            @default(0)
+  status        DocumentStatus @default(UPLOADED)
+  extractedText String?        @db.Text
+  structure     Json?          // DocumentStructure
+  analysis      Json?          // DocumentAnalysis
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  processedAt   DateTime?
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   Subject?   @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  chunks    DocumentChunk[]
+  lessons   Lesson[]
+  knowledgeMap KnowledgeMap?
+  questions PracticeQuestion[]
+  tutorSessions TutorSession[]
+  practiceSessions PracticeSession[]
+  visualizations Visualization[]
+
+  @@index([userId])
+  @@index([subjectId])
+  @@index([status])
+}
+
+model DocumentChunk {
+  id         String   @id @default(cuid())
+  documentId String
+  content    String   @db.Text
+  embedding  String   // JSON string of float[] (SQLite doesn't support array)
+  metadata   Json     // { page, section, chapter, type, ... }
+  chunkIndex Int
+  createdAt  DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([chunkIndex])
+}
+
+// ============================================
+// LESSONS & LEARNING
+// ============================================
+
+model Lesson {
+  id              String       @id @default(cuid())
+  userId          String
+  documentId      String?
+  subjectId       String?
+  topicId         String?
+  title           String
+  objectives      Json         // LearningObjective[]
+  prerequisites   String[]
+  sections        Json         // LessonSection[]
+  mode            LearningMode @default(DEEP)
+  estimatedTime   Int          @default(0) // minutes
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  subject   Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  progress  LessonProgress[]
+  questions PracticeQuestion[]
+  visualizations Visualization[]
+  practiceSessions PracticeSession[]
+
+  @@index([userId])
+  @@index([documentId])
+  @@index([subjectId])
+}
+
+model LessonProgress {
+  id             String   @id @default(cuid())
+  userId         String
+  lessonId       String
+  currentSection Int      @default(0)
+  completedSections String  // JSON array of ints
+  timeSpent      Int      @default(0) // seconds
+  lastAccessedAt DateTime @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+  @@index([lessonId])
+}
+
+// ============================================
+// KNOWLEDGE MAP
+// ============================================
+
+model KnowledgeMap {
+  id          String   @id @default(cuid())
+  userId      String
+  documentId  String?  @unique
+  subjectId   String?
+  title       String
+  nodes       Json     // KnowledgeNode[]
+  edges       Json     // KnowledgeEdge[]
+  layout      String   @default("hierarchical")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  subject   Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([documentId])
+}
+
+// ============================================
+// PRACTICE & QUESTIONS
+// ============================================
+
+model PracticeQuestion {
+  id              String        @id @default(cuid())
+  userId          String?
+  documentId      String?
+  lessonId        String?
+  type            QuestionType
+  difficulty      DifficultyLevel
+  bloomLevel      BloomLevel
+  question        String        @db.Text
+  options         Json?         // QuestionOption[]
+  correctAnswer   String        @db.Text
+  explanation     String        @db.Text
+  reasoning       String        @db.Text
+  whyCorrect      String        @db.Text
+  whyIncorrect    Json          // Record<string, string>
+  relatedConcepts String[]
+  pageRef         Int?
+  sectionRef      String?
+  isExtended      Boolean       @default(false)
+  tags            String[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user      User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  document  Document?               @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  lesson    Lesson?                 @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  srItems   SpacedRepetitionItem[]
+
+  @@index([documentId])
+  @@index([lessonId])
+  @@index([type])
+  @@index([difficulty])
+  @@index([bloomLevel])
+}
+
+model PracticeSession {
+  id            String       @id @default(cuid())
+  userId        String
+  documentId    String?
+  lessonId      String?
+  mode          PracticeMode
+  questions     Json         // PracticeQuestion[] (snapshot at start)
+  answers       Json         // UserAnswer[]
+  score         Int          @default(0)
+  startedAt     DateTime     @default(now())
+  completedAt   DateTime?
+  timeSpent     Int          @default(0) // seconds
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  lesson    Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([documentId])
+  @@index([mode])
+  @@index([startedAt])
+}
+
+// ============================================
+// SPACED REPETITION
+// ============================================
+
+model SpacedRepetitionItem {
+  id            String                @id @default(cuid())
+  userId        String
+  questionId    String
+  interval      Int       @default(1) // days
+  easeFactor    Float     @default(2.5)
+  repetitions   Int       @default(0)
+  nextReview    DateTime  @default(now())
+  lastReview    DateTime?
+  status        SpacedRepetitionStatus @default(NEW)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question  PracticeQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, nextReview])
+  @@index([userId, status])
+}
+
+// ============================================
+// PROGRESS & ANALYTICS
+// ============================================
+
+model ProgressData {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  subjectId         String?
+  totalStudyTime    Int      @default(0) // seconds
+  sessionsCount     Int      @default(0)
+  averageScore      Float    @default(0)
+  streakDays        Int      @default(0)
+  lastStudyDate     DateTime?
+  strengths         String[]
+  weaknesses        String[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topics    TopicProgress[]
+
+  @@index([userId])
+}
+
+model TopicProgress {
+  id                  String       @id @default(cuid())
+  progressId          String
+  topicId             String
+  topicTitle          String
+  status              TopicStatus  @default(NOT_STARTED)
+  masteryLevel        Int          @default(0) // 0-100
+  timeSpent           Int          @default(0) // seconds
+  questionsAttempted  Int          @default(0)
+  questionsCorrect    Int          @default(0)
+  lastReviewed        DateTime?
+  nextReviewDate      DateTime?
+  reviewCount         Int          @default(0)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  progress ProgressData @relation(fields: [progressId], references: [id], onDelete: Cascade)
+
+  @@unique([progressId, topicId])
+  @@index([progressId])
+  @@index([topicId])
+}
+
+// ============================================
+// AI TUTOR
+// ============================================
+
+model TutorSession {
+  id          String   @id @default(cuid())
+  userId      String
+  documentId  String?
+  subjectId   String?
+  title       String?
+  context     Json     // TutorContext
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  Document?      @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  subject   Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  messages  TutorMessage[]
+
+  @@index([userId])
+  @@index([documentId])
+  @@index([updatedAt])
+}
+
+model TutorMessage {
+  id          String   @id @default(cuid())
+  sessionId   String
+  userId      String?
+  role        String   // user, assistant, system
+  content     String   @db.Text
+  references  Json?    // DocumentReference[]
+  citations   Json?    // Citation[]
+  createdAt   DateTime @default(now())
+
+  session TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId])
+  @@index([createdAt])
+}
+
+// ============================================
+// NOTIFICATIONS & ACHIEVEMENTS
+// ============================================
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  actionUrl String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+}
+
+model Achievement {
+  id        String           @id @default(cuid())
+  userId    String
+  type      AchievementType
+  title     String
+  description String
+  icon      String
+  metadata  Json
+  earnedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, type])
+}
+
+// ============================================
+// VISUALIZATIONS
+// ============================================
+
+model Visualization {
+  id              String            @id @default(cuid())
+  userId          String?
+  documentId      String?
+  lessonId        String?
+  conceptId       String?
+  type            VisualizationType
+  title           String
+  description     String            @db.Text
+  config          Json              // Visualization-specific config
+  data            Json?
+  component       String?           // React component name
+  complexity      String            @default("medium") // simple, medium, complex
+  estimatedTime   Int               @default(60) // seconds
+  status          String            @default("ready") // ready, processing, failed
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  document  Document?  @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  lesson    Lesson?    @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([documentId])
+  @@index([lessonId])
+  @@index([type])
+  @@index([status])
+}
