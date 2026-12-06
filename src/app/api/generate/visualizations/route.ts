@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Anthropic } from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { vectorStore, generateMockEmbedding } from '@/lib/vector-store';
 
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || 'sk-ant-dev-key-placeholder',
-});
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'gemini-dev-key-placeholder' });
 
 interface GenerateVisualizationRequest {
   documentId: string;
@@ -223,15 +221,18 @@ export async function POST(request: NextRequest) {
 
     let vizConfig;
     try {
-      const response = await anthropic.messages.create({
-        model: 'claude-3-5-sonnet-20241022',
-        max_tokens: 6000,
-        temperature: 0.3,
-        system: prompt,
-        messages: [{ role: 'user', content: 'Tạo JSON config trực quan hóa.' }],
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: 'Tạo JSON config trực quan hóa.',
+        config: {
+          systemInstruction: prompt,
+          maxOutputTokens: 6000,
+          temperature: 0.3,
+          responseMimeType: 'application/json',
+        },
       });
 
-      const content = response.content[0].type === 'text' ? response.content[0].text : '';
+      const content = response.text || '';
       const jsonMatch = content.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         vizConfig = JSON.parse(jsonMatch[0]);

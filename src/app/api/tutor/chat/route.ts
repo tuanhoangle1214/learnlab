@@ -1,11 +1,9 @@
-import { Anthropic } from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { vectorStore, generateMockEmbedding, chunkText } from '@/lib/vector-store';
 import { NextRequest } from 'next/server';
 
 // Initialize Anthropic client
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || 'sk-ant-dev-key-placeholder',
-});
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'gemini-dev-key-placeholder' });
 
 // Enhanced system prompt with better structure
 const SYSTEM_PROMPT = `Bạn là AI Tutor của LearnLab - trợ lý học tập Toán học/Vật lý chuyên nghiệp.
@@ -300,39 +298,38 @@ export async function POST(request: NextRequest) {
       contextText += `BÀI HỌC: ${context.currentLesson}\n`;
     }
 
-    // Prepare messages for Anthropic
-    const anthropicMessages: Anthropic.Messages.MessageParam[] = [
-      ...messages.slice(-12).map(m => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content
-      }))
-    ];
+    // Prepare messages for Gemini
+    const recentMessages = messages.slice(-12);
+    const geminiContents = recentMessages.map((m, idx) => {
+      let text = m.content;
+      if (contextText && idx === recentMessages.length - 1 && m.role === 'user') {
+        text = `${contextText}\n\nCHẾ ĐỘ: ${mode.toUpperCase()}\nCÂU HỎI: ${m.content}`;
+      }
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text }],
+      };
+    });
 
-    // Inject context
-    if (contextText) {
-      anthropicMessages.unshift({
-        role: 'user',
-        content: contextText + '\n\nCHẾ ĐỘ: ' + mode.toUpperCase() + '\nCÂU HỎI: ' + lastUserMessage.content
-      });
-      anthropicMessages.pop(); // Remove duplicate
+    while (geminiContents.length > 0 && geminiContents[0].role !== 'user') {
+      geminiContents.shift();
     }
 
-    // Call Anthropic API with streaming
-    const responseStream = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
-      max_tokens: 5000,
-      temperature: 0.3,
-      system: SYSTEM_PROMPT,
-      messages: anthropicMessages,
-      stream: true
+    // Call Gemini API with streaming
+    const responseStream = await ai.models.generateContentStream({
+      model: 'gemini-2.5-flash',
+      contents: geminiContents,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        maxOutputTokens: 5000,
+        temperature: 0.3,
+      },
     });
 
     if (!stream) {
       let fullContent = '';
       for await (const chunk of responseStream) {
-        if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-          fullContent += chunk.delta.text;
-        }
+        if (chunk.text) { fullContent += chunk.text; }
       }
 
       // Generate follow-up suggestions
@@ -378,10 +375,7 @@ export async function POST(request: NextRequest) {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'citations', citations })}\n\n`));
 
           for await (const chunk of responseStream) {
-            if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-              fullResponse += chunk.delta.text;
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'delta', content: chunk.delta.text })}\n\n`));
-            }
+            if (chunk.text) { fullResponse += chunk.text; controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'delta', content: chunk.text })}\n\n`)); }
           }
 
           // Generate and send follow-up suggestions
