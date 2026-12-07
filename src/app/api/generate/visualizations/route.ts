@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { vectorStore, generateMockEmbedding } from '@/lib/vector-store';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'gemini-dev-key-placeholder' });
 
@@ -189,6 +190,14 @@ SCHEMA:
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body: GenerateVisualizationRequest = await request.json();
     const { documentId, conceptId, type, title, description, config, complexity = 'medium' } = body;
 

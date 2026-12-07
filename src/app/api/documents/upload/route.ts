@@ -2,9 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { extractPDFTextServer } from '@/lib/pdf-processor';
 import { vectorStore, chunkText, generateMockEmbedding } from '@/lib/vector-store';
 import { v4 as uuidv4 } from 'uuid';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
+import prisma from '@/lib/prisma';
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File;
 

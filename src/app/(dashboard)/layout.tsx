@@ -28,6 +28,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { useThemeStore } from '@/lib/theme-store';
 import { cn } from '@/lib/utils';
+import { DashboardProvider } from '@/components/DashboardProvider';
 
 const navigation = [
   { name: 'Tổng quan', href: '/dashboard', icon: LayoutDashboard },
@@ -223,7 +224,9 @@ export default function DashboardLayout({
 
         {/* Page Content */}
         <main className="flex-1 p-4 lg:p-6 xl:p-8">
-          {children}
+          <DashboardProvider>
+            {children}
+          </DashboardProvider>
         </main>
       </div>
     </div>

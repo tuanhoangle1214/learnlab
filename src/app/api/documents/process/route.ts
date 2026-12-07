@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { processDocument, vectorStore } from '@/lib/vector-store';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 /**
  * Process document text for RAG - extract, chunk, embed, store
@@ -7,6 +8,14 @@ import { processDocument, vectorStore } from '@/lib/vector-store';
  */
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { documentId, text, title, metadata } = body;
 
@@ -41,6 +50,14 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const documentId = searchParams.get('documentId');
 

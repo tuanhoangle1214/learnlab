@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { vectorStore, generateMockEmbedding, chunkText } from '@/lib/vector-store';
 import { NextRequest } from 'next/server';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 // Initialize Anthropic client
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'gemini-dev-key-placeholder' });
@@ -232,6 +233,17 @@ function detectMode(message: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     const body: ChatRequest = await request.json();
     const { messages, documentIds, stream = true, mode: userMode, context } = body;
 

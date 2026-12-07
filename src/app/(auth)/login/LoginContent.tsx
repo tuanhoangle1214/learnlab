@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
-import { BookOpen, Eye, GitBranch, Zap, Shield, Users, Loader2, Github, Mail } from 'lucide-react';
+import { BookOpen, Eye, EyeOff, GitBranch, Zap, Shield, Users, Loader2, Github, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
@@ -18,10 +18,8 @@ export function LoginContent() {
 
   const { toast } = useToast();
 
-  const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -30,59 +28,26 @@ export function LoginContent() {
     setIsLoading(true);
 
     try {
-      if (isLogin) {
-        const result = await signIn('credentials', {
-          email,
-          password,
-          redirect: false,
-          callbackUrl,
-        });
+      const result = await signIn('credentials', {
+        email,
+        password,
+        redirect: false,
+        callbackUrl,
+      });
 
-        if (result?.error) {
-          toast({
-            title: 'Đăng nhập thất bại',
-            description: result.error,
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Đăng nhập thành công',
-            description: 'Chào mừng bạn quay lại LearnLab!',
-          });
-          router.push(callbackUrl);
-          router.refresh();
-        }
+      if (result?.error) {
+        toast({
+          title: 'Đăng nhập thất bại',
+          description: result.error,
+          variant: 'destructive',
+        });
       } else {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, name }),
+        toast({
+          title: 'Đăng nhập thành công',
+          description: 'Chào mừng bạn quay lại LearnLab!',
         });
-
-        const data = await res.json();
-
-        if (!res.ok) {
-          toast({
-            title: 'Đăng ký thất bại',
-            description: data.message || 'Đã có lỗi xảy ra',
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Đăng ký thành công',
-            description: 'Tài khoản đã được tạo. Đang chuyển hướng...',
-          });
-          const result = await signIn('credentials', {
-            email,
-            password,
-            redirect: false,
-            callbackUrl,
-          });
-          if (!result?.error) {
-            router.push(callbackUrl);
-            router.refresh();
-          }
-        }
+        router.push(callbackUrl);
+        router.refresh();
       }
     } catch (error) {
       toast({
@@ -118,12 +83,10 @@ export function LoginContent() {
             <span className="text-2xl font-bold text-gray-900 dark:text-white">LearnLab</span>
           </Link>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            {isLogin ? 'Chào mừng trở lại' : 'Tạo tài khoản mới'}
+            Chào mừng trở lại
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            {isLogin
-              ? 'Đăng nhập để tiếp tục hành trình học tập'
-              : 'Tham gia LearnLab để học tập thông minh hơn'}
+            Đăng nhập để tiếp tục hành trình học tập
           </p>
         </div>
 
@@ -146,24 +109,6 @@ export function LoginContent() {
         {/* Form Card */}
         <Card variant="elevated" padding="lg">
           <form onSubmit={handleSubmit} className="space-y-5">
-            {!isLogin && (
-              <div>
-                <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Họ và tên
-                </label>
-                <Input
-                  id="name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Nguyễn Văn An"
-                  required={!isLogin}
-                  disabled={isLoading}
-                  autoComplete="name"
-                />
-              </div>
-            )}
-
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                 Email
@@ -193,7 +138,7 @@ export function LoginContent() {
                 placeholder="••••••••"
                 required
                 disabled={isLoading}
-                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                autoComplete="current-password"
                 leftIcon={<Shield className="w-4 h-4 text-gray-400" />}
                 rightIcon={
                   <button
@@ -202,17 +147,11 @@ export function LoginContent() {
                     className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                     aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                   >
-                    {showPassword ? <Eye className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 }
               />
             </div>
-
-            {!isLogin && (
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Mật khẩu phải có ít nhất 8 ký tự
-              </p>
-            )}
 
             <Button type="submit" fullWidth size="lg" disabled={isLoading} className="group">
               {isLoading ? (
@@ -220,10 +159,8 @@ export function LoginContent() {
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
                   Đang xử lý...
                 </>
-              ) : isLogin ? (
-                'Đăng nhập'
               ) : (
-                'Tạo tài khoản'
+                'Đăng nhập'
               )}
             </Button>
           </form>
@@ -250,16 +187,15 @@ export function LoginContent() {
             </Button>
           </div>
 
-          {/* Switch Mode */}
+          {/* Register Link */}
           <p className="text-center text-sm text-gray-600 dark:text-gray-400 mt-6">
-            {isLogin ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} {' '}
-            <button
-              type="button"
-              onClick={() => { setIsLogin(!isLogin); setEmail(''); setPassword(''); setName(''); }}
+            Chưa có tài khoản?{' '}
+            <Link
+              href="/register"
               className="font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
             >
-              {isLogin ? 'Đăng ký ngay' : 'Đăng nhập'}
-            </button>
+              Đăng ký ngay
+            </Link>
           </p>
         </Card>
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { vectorStore } from '@/lib/vector-store';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 /**
  * Seed the vector store with mock PDF content for development
@@ -248,6 +249,14 @@ function chunkText(text: string, documentId: string, metadata: any = {}): any[] 
 
 export async function POST() {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     // Clear existing data
     vectorStore.clear();
 

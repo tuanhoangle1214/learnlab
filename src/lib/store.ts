@@ -14,6 +14,9 @@ import type {
   Achievement,
 } from '@/types';
 
+// API base URL
+const API_BASE = '/api/user';
+
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
@@ -42,6 +45,7 @@ interface DocumentState {
   currentDocument: Document | null;
   uploadProgress: Record<string, number>;
   isProcessing: boolean;
+  isLoading: boolean;
   setDocuments: (docs: Document[]) => void;
   addDocument: (doc: Document) => void;
   updateDocument: (id: string, updates: Partial<Document>) => void;
@@ -49,27 +53,35 @@ interface DocumentState {
   setCurrentDocument: (doc: Document | null) => void;
   setUploadProgress: (fileId: string, progress: number) => void;
   setProcessing: (processing: boolean) => void;
+  setLoading: (loading: boolean) => void;
+  fetchDocuments: (params?: { subjectId?: string; status?: string; limit?: number; offset?: number }) => Promise<void>;
 }
 
 interface SubjectState {
   subjects: Subject[];
   currentSubject: Subject | null;
+  isLoading: boolean;
   setSubjects: (subjects: Subject[]) => void;
   addSubject: (subject: Subject) => void;
   updateSubject: (id: string, updates: Partial<Subject>) => void;
   removeSubject: (id: string) => void;
   setCurrentSubject: (subject: Subject | null) => void;
+  setLoading: (loading: boolean) => void;
+  fetchSubjects: () => Promise<void>;
 }
 
 interface LearningState {
   currentLesson: Lesson | null;
   lessons: Lesson[];
   learningMode: 'quick' | 'deep' | 'visual';
+  isLoading: boolean;
   setCurrentLesson: (lesson: Lesson | null) => void;
   setLessons: (lessons: Lesson[]) => void;
   addLesson: (lesson: Lesson) => void;
   updateLesson: (id: string, updates: Partial<Lesson>) => void;
   setLearningMode: (mode: 'quick' | 'deep' | 'visual') => void;
+  setLoading: (loading: boolean) => void;
+  fetchLessons: (params?: { subjectId?: string; documentId?: string; limit?: number; offset?: number }) => Promise<void>;
 }
 
 interface KnowledgeMapState {
@@ -96,30 +108,40 @@ interface PracticeState {
 interface ProgressState {
   progress: ProgressData | null;
   achievements: Achievement[];
+  isLoading: boolean;
   setProgress: (progress: ProgressData | null) => void;
   updateTopicProgress: (topicId: string, updates: Partial<ProgressData['topicsStudied'][0]>) => void;
   addAchievement: (achievement: Achievement) => void;
   setAchievements: (achievements: Achievement[]) => void;
+  setLoading: (loading: boolean) => void;
+  fetchProgress: () => Promise<void>;
+  fetchAchievements: () => Promise<void>;
 }
 
 interface TutorState {
   currentSession: TutorSession | null;
   sessions: TutorSession[];
   isTyping: boolean;
+  isLoading: boolean;
   setCurrentSession: (session: TutorSession | null) => void;
   setSessions: (sessions: TutorSession[]) => void;
   addMessage: (sessionId: string, message: TutorSession['messages'][0]) => void;
   setTyping: (typing: boolean) => void;
+  setLoading: (loading: boolean) => void;
+  fetchSessions: (params?: { subjectId?: string; documentId?: string; limit?: number; offset?: number }) => Promise<void>;
 }
 
 interface NotificationState {
   notifications: Notification[];
   unreadCount: number;
+  isLoading: boolean;
   setNotifications: (notifications: Notification[]) => void;
   addNotification: (notification: Notification) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   removeNotification: (id: string) => void;
+  setLoading: (loading: boolean) => void;
+  fetchNotifications: (params?: { unreadOnly?: boolean; limit?: number; offset?: number }) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -219,6 +241,7 @@ export const useDocumentStore = create<DocumentState>((set) => ({
   currentDocument: null,
   uploadProgress: {},
   isProcessing: false,
+  isLoading: false,
   setDocuments: (documents) => set({ documents }),
   addDocument: (doc) => set((state) => ({ documents: [doc, ...state.documents] })),
   updateDocument: (id, updates) =>
@@ -235,11 +258,34 @@ export const useDocumentStore = create<DocumentState>((set) => ({
   setUploadProgress: (fileId, progress) =>
     set((state) => ({ uploadProgress: { ...state.uploadProgress, [fileId]: progress } })),
   setProcessing: (processing) => set({ isProcessing: processing }),
+  setLoading: (loading) => set({ isLoading: loading }),
+  fetchDocuments: async (params) => {
+    set({ isLoading: true });
+    try {
+      const searchParams = new URLSearchParams();
+      if (params?.subjectId) searchParams.set('subjectId', params.subjectId);
+      if (params?.status) searchParams.set('status', params.status);
+      if (params?.limit) searchParams.set('limit', params.limit.toString());
+      if (params?.offset) searchParams.set('offset', params.offset.toString());
+
+      const response = await fetch(`${API_BASE}/documents?${searchParams.toString()}`);
+      const data = await response.json();
+      if (data.success) {
+        set({ documents: data.documents, isLoading: false });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch (error) {
+      console.error('Fetch documents error:', error);
+      set({ isLoading: false });
+    }
+  },
 }));
 
 export const useSubjectStore = create<SubjectState>((set) => ({
   subjects: [],
   currentSubject: null,
+  isLoading: false,
   setSubjects: (subjects) => set({ subjects }),
   addSubject: (subject) => set((state) => ({ subjects: [subject, ...state.subjects] })),
   updateSubject: (id, updates) =>
@@ -253,12 +299,29 @@ export const useSubjectStore = create<SubjectState>((set) => ({
       currentSubject: state.currentSubject?.id === id ? null : state.currentSubject,
     })),
   setCurrentSubject: (subject) => set({ currentSubject: subject }),
+  setLoading: (loading) => set({ isLoading: loading }),
+  fetchSubjects: async () => {
+    set({ isLoading: true });
+    try {
+      const response = await fetch(`${API_BASE}/subjects`);
+      const data = await response.json();
+      if (data.success) {
+        set({ subjects: data.subjects, isLoading: false });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch (error) {
+      console.error('Fetch subjects error:', error);
+      set({ isLoading: false });
+    }
+  },
 }));
 
 export const useLearningStore = create<LearningState>((set) => ({
   currentLesson: null,
   lessons: [],
   learningMode: 'deep',
+  isLoading: false,
   setCurrentLesson: (lesson) => set({ currentLesson: lesson }),
   setLessons: (lessons) => set({ lessons }),
   addLesson: (lesson) => set((state) => ({ lessons: [lesson, ...state.lessons] })),
@@ -268,6 +331,28 @@ export const useLearningStore = create<LearningState>((set) => ({
       currentLesson: state.currentLesson?.id === id ? { ...state.currentLesson, ...updates } : state.currentLesson,
     })),
   setLearningMode: (mode) => set({ learningMode: mode }),
+  setLoading: (loading) => set({ isLoading: loading }),
+  fetchLessons: async (params) => {
+    set({ isLoading: true });
+    try {
+      const searchParams = new URLSearchParams();
+      if (params?.subjectId) searchParams.set('subjectId', params.subjectId);
+      if (params?.documentId) searchParams.set('documentId', params.documentId);
+      if (params?.limit) searchParams.set('limit', params.limit.toString());
+      if (params?.offset) searchParams.set('offset', params.offset.toString());
+
+      const response = await fetch(`${API_BASE}/lessons?${searchParams.toString()}`);
+      const data = await response.json();
+      if (data.success) {
+        set({ lessons: data.lessons, isLoading: false });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch (error) {
+      console.error('Fetch lessons error:', error);
+      set({ isLoading: false });
+    }
+  },
 }));
 
 export const useKnowledgeMapStore = create<KnowledgeMapState>((set) => ({
@@ -322,6 +407,7 @@ export const useProgressStore = create<ProgressState>()(
     (set) => ({
       progress: null,
       achievements: [],
+      isLoading: false,
       setProgress: (progress) => set({ progress }),
       updateTopicProgress: (topicId, updates) =>
         set((state) => ({
@@ -337,10 +423,42 @@ export const useProgressStore = create<ProgressState>()(
       addAchievement: (achievement) =>
         set((state) => ({ achievements: [achievement, ...state.achievements] })),
       setAchievements: (achievements) => set({ achievements }),
+      setLoading: (loading) => set({ isLoading: loading }),
+      fetchProgress: async () => {
+        set({ isLoading: true });
+        try {
+          const response = await fetch(`${API_BASE}/progress`);
+          const data = await response.json();
+          if (data.success) {
+            set({ progress: data.progress, isLoading: false });
+          } else {
+            set({ isLoading: false });
+          }
+        } catch (error) {
+          console.error('Fetch progress error:', error);
+          set({ isLoading: false });
+        }
+      },
+      fetchAchievements: async () => {
+        set({ isLoading: true });
+        try {
+          const response = await fetch(`${API_BASE}/achievements`);
+          const data = await response.json();
+          if (data.success) {
+            set({ achievements: data.achievements, isLoading: false });
+          } else {
+            set({ isLoading: false });
+          }
+        } catch (error) {
+          console.error('Fetch achievements error:', error);
+          set({ isLoading: false });
+        }
+      },
     }),
     {
       name: 'progress-storage',
       storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ progress: state.progress, achievements: state.achievements }),
     }
   )
 );
@@ -349,6 +467,7 @@ export const useTutorStore = create<TutorState>((set) => ({
   currentSession: null,
   sessions: [],
   isTyping: false,
+  isLoading: false,
   setCurrentSession: (session) => set({ currentSession: session }),
   setSessions: (sessions) => set({ sessions }),
   addMessage: (sessionId, message) =>
@@ -362,11 +481,34 @@ export const useTutorStore = create<TutorState>((set) => ({
           : state.currentSession,
     })),
   setTyping: (typing) => set({ isTyping: typing }),
+  setLoading: (loading) => set({ isLoading: loading }),
+  fetchSessions: async (params) => {
+    set({ isLoading: true });
+    try {
+      const searchParams = new URLSearchParams();
+      if (params?.subjectId) searchParams.set('subjectId', params.subjectId);
+      if (params?.documentId) searchParams.set('documentId', params.documentId);
+      if (params?.limit) searchParams.set('limit', params.limit.toString());
+      if (params?.offset) searchParams.set('offset', params.offset.toString());
+
+      const response = await fetch(`${API_BASE}/tutor-sessions?${searchParams.toString()}`);
+      const data = await response.json();
+      if (data.success) {
+        set({ sessions: data.sessions, isLoading: false });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch (error) {
+      console.error('Fetch tutor sessions error:', error);
+      set({ isLoading: false });
+    }
+  },
 }));
 
 export const useNotificationStore = create<NotificationState>((set) => ({
   notifications: [],
   unreadCount: 0,
+  isLoading: false,
   setNotifications: (notifications) => set({ notifications, unreadCount: notifications.filter((n) => !n.read).length }),
   addNotification: (notification) =>
     set((state) => ({
@@ -388,6 +530,27 @@ export const useNotificationStore = create<NotificationState>((set) => ({
       notifications: state.notifications.filter((n) => n.id !== id),
       unreadCount: state.notifications.find((n) => n.id === id)?.read ? state.unreadCount : state.unreadCount - 1,
     })),
+  setLoading: (loading) => set({ isLoading: loading }),
+  fetchNotifications: async (params) => {
+    set({ isLoading: true });
+    try {
+      const searchParams = new URLSearchParams();
+      if (params?.unreadOnly) searchParams.set('unreadOnly', 'true');
+      if (params?.limit) searchParams.set('limit', params.limit.toString());
+      if (params?.offset) searchParams.set('offset', params.offset.toString());
+
+      const response = await fetch(`${API_BASE}/notifications?${searchParams.toString()}`);
+      const data = await response.json();
+      if (data.success) {
+        set({ notifications: data.notifications, unreadCount: data.unreadCount, isLoading: false });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch (error) {
+      console.error('Fetch notifications error:', error);
+      set({ isLoading: false });
+    }
+  },
 }));
 
 // Initialize theme on client

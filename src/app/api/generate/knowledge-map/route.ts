@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Anthropic } from '@anthropic-ai/sdk';
 import { vectorStore, generateMockEmbedding } from '@/lib/vector-store';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY || 'sk-ant-dev-key-placeholder',
@@ -80,6 +81,14 @@ SCHEMA:
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body: GenerateKnowledgeMapRequest = await request.json();
     const {
       documentId,

@@ -13,6 +13,11 @@ const nextConfig = {
         crypto: false,
       };
     }
+    // Fix for bcryptjs in Next.js
+    config.externals = config.externals || [];
+    if (isServer) {
+      config.externals.push('bcryptjs');
+    }
     return config;
   },
 };

@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId') || 'demo-user';
     const subjectId = searchParams.get('subjectId');
     const timeRange = searchParams.get('timeRange') || '30d'; // 7d, 30d, 90d, 1y, all
     const action = searchParams.get('action') || 'overview';

@@ -11,14 +11,22 @@ import {
   importSM2Data,
   type SM2Input,
 } from '@/lib/spaced-repetition';
+import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
 const prisma = new PrismaClient();
 
 export async function GET(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const action = searchParams.get('action') || 'schedule';
-    const userId = searchParams.get('userId') || 'demo-user'; // In real app, get from session
     const days = parseInt(searchParams.get('days') || '30');
     const maxItems = parseInt(searchParams.get('maxItems') || '20');
 
@@ -119,8 +127,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user ID
+    let userId: string;
+    try {
+      userId = await getAuthenticatedUserId();
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
-    const { action, userId = 'demo-user', ...params } = body;
+    const { action, ...params } = body;
 
     switch (action) {
       case 'review': {
