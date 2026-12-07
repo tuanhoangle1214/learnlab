@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { FolderOpen, Search, Filter, Upload, Eye, Download, MoreVertical, Trash2, RefreshCw, FileText, BarChart3, Brain, Database, Zap } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { FolderOpen, Search, Filter, Upload, Eye, Download, MoreVertical, Trash2, RefreshCw, FileText, BarChart3, Brain, Database, Zap, AlertCircle, RotateCw } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -13,6 +14,8 @@ import { useDocumentStore, useSubjectStore } from '@/lib/store';
 import type { Document } from '@/types';
 import { cn, formatFileSize, formatRelativeTime, getDifficultyColor, getStatusColor } from '@/lib/utils';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/Tabs';
+import { toast } from 'sonner';
+import { Select } from '@/components/ui/Dropdown';
 
 interface MenuItem {
   label?: string;
@@ -37,14 +40,6 @@ interface DisplayDocument {
   analysis: { summary: string; topics: number; keyFormulas: number } | null;
 }
 
-const mockDocuments = [
-  { id: '1', title: 'Chuỗi và Thặng dư', subject: 'Giải tích phức', subjectId: '2', pages: 45, size: 2_400_000, status: 'processed', progress: 60, lastOpened: '2 giờ trước', uploadedAt: '2024-01-15', analysis: { summary: 'Tài liệu về chuỗi số, giới hạn và thặng dư Cauchy', topics: 5, keyFormulas: 12 } },
-  { id: '2', title: 'Hàm giải tích', subject: 'Giải tích phức', subjectId: '2', pages: 38, size: 1_800_000, status: 'processed', progress: 100, lastOpened: '1 ngày trước', uploadedAt: '2024-01-10', analysis: { summary: 'Điều kiện Cauchy-Riemann, hàm holomorphic', topics: 4, keyFormulas: 8 } },
-  { id: '3', title: 'Tích phân hàm biến phức', subject: 'Vật lý lượng tử', subjectId: '1', pages: 52, size: 3_100_000, status: 'processed', progress: 30, lastOpened: '3 ngày trước', uploadedAt: '2024-01-08', analysis: { summary: 'Tích phân đường, định lý Cauchy, công thức tích phân', topics: 6, keyFormulas: 15 } },
-  { id: '4', title: 'Ứng dụng thặng dư', subject: 'Vật lý lượng tử', subjectId: '1', pages: 28, size: 1_500_000, status: 'uploaded', progress: 0, lastOpened: 'Chưa mở', uploadedAt: '2024-01-20', analysis: null },
-  { id: '5', title: 'Cơ học lượng tử cơ bản', subject: 'Vật lý lượng tử', subjectId: '1', pages: 60, size: 4_200_000, status: 'processing', progress: 0, lastOpened: 'Chưa xử lý', uploadedAt: '2024-01-22', analysis: null },
-];
-
 const statusLabels: Record<string, string> = {
   uploaded: 'Đã tải lên',
   processing: 'Đang xử lý',
@@ -54,8 +49,8 @@ const statusLabels: Record<string, string> = {
 };
 
 export default function DocumentsPage() {
-  const { documents, currentDocument, setDocuments, addDocument, updateDocument, removeDocument, setCurrentDocument, setUploadProgress, isProcessing } = useDocumentStore();
-  const { subjects } = useSubjectStore();
+  const { documents, currentDocument, setDocuments, addDocument, updateDocument, removeDocument, setCurrentDocument, setUploadProgress, isProcessing, isLoading, fetchDocuments } = useDocumentStore();
+  const { subjects, fetchSubjects, isLoading: subjectsLoading } = useSubjectStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -64,34 +59,53 @@ export default function DocumentsPage() {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadingFile, setUploadingFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgressState] = useState(0);
-  const [selectedDoc, setSelectedDoc] = useState<typeof mockDocuments[0] | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<DisplayDocument | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [docToDelete, setDocToDelete] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const allDocs = documents.length > 0 ? documents : mockDocuments;
+  // Fetch data on mount
+  useEffect(() => {
+    const loadData = async () => {
+      setError(null);
+      try {
+        await Promise.all([
+          fetchDocuments(),
+          fetchSubjects(),
+        ]);
+      } catch (err) {
+        console.error('Failed to load documents:', err);
+        setError('Không thể tải danh sách tài liệu. Vui lòng thử lại.');
+      }
+    };
+    loadData();
+  }, [fetchDocuments, fetchSubjects]);
 
-  function transformDoc(doc: Document | typeof mockDocuments[0]): DisplayDocument {
-    if ('subject' in doc) {
-      return doc as DisplayDocument;
-    }
-    // Real Document type - map fields
+  // Retry handler
+  const handleRetry = () => {
+    setError(null);
+    fetchDocuments();
+    fetchSubjects();
+  };
+
+  function transformDoc(doc: Document): DisplayDocument {
     const subjectName = subjects.find(s => s.id === doc.subjectId)?.name || 'Chưa phân loại';
     return {
       id: doc.id,
       title: doc.title,
       subject: subjectName,
-      subjectId: doc.subjectId,
+      subjectId: doc.subjectId || '',
       pages: doc.pageCount || 0,
-      size: doc.fileSize,
-      status: doc.status,
-      progress: 0, // Would need to calculate from user progress
-      lastOpened: doc.updatedAt ? formatRelativeTime(doc.updatedAt) : 'Chưa mở',
+      size: Number(doc.fileSize),
+      status: doc.status.toLowerCase(),
+      progress: 0,
+      lastOpened: doc.updatedAt ? formatRelativeTime(new Date(doc.updatedAt)) : 'Chưa mở',
       uploadedAt: doc.createdAt.toISOString().split('T')[0],
       analysis: null,
     };
   }
 
-  const filteredDocs = allDocs
+  const filteredDocs = documents
     .map(transformDoc)
     .filter((doc) => {
       const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -142,9 +156,10 @@ export default function DocumentsPage() {
       setShowUploadModal(false);
       setUploadingFile(null);
       setUploadProgressState(0);
+      toast.success('Tải lên thành công!');
     } catch (error) {
       setUploadProgressState(0);
-      alert('Upload failed');
+      toast.error('Tải lên thất bại');
     }
   };
 
@@ -164,26 +179,27 @@ export default function DocumentsPage() {
       removeDocument(docToDelete);
       setShowDeleteConfirm(false);
       setDocToDelete(null);
+      toast.success('Đã xóa tài liệu');
     }
   };
 
   const documentMenuItems: MenuItem[] = [
-  { label: 'Mở tài liệu', value: 'open', icon: <Eye className="w-4 h-4" /> },
-  { label: 'Học tập', value: 'learn', icon: <Brain className="w-4 h-4" /> },
-  { label: 'Trực quan hóa', value: 'visualize', icon: <BarChart3 className="w-4 h-4" /> },
-  { divider: true },
-  { label: 'Tải xuống', value: 'download', icon: <Download className="w-4 h-4" /> },
-  { label: 'Xử lý lại', value: 'reprocess', icon: <RefreshCw className="w-4 h-4" /> },
-  { divider: true },
-  { label: 'Xóa', value: 'delete', icon: <Trash2 className="w-4 h-4" />, danger: true },
-];
+    { label: 'Mở tài liệu', value: 'open', icon: <Eye className="w-4 h-4" /> },
+    { label: 'Học tập', value: 'learn', icon: <Brain className="w-4 h-4" /> },
+    { label: 'Trực quan hóa', value: 'visualize', icon: <BarChart3 className="w-4 h-4" /> },
+    { divider: true },
+    { label: 'Tải xuống', value: 'download', icon: <Download className="w-4 h-4" /> },
+    { label: 'Xử lý lại', value: 'reprocess', icon: <RefreshCw className="w-4 h-4" /> },
+    { divider: true },
+    { label: 'Xóa', value: 'delete', icon: <Trash2 className="w-4 h-4" />, danger: true },
+  ];
 
   const handleDocAction = (value: string, doc: DisplayDocument) => {
     switch (value) {
       case 'open':
         // Find the original document to pass to setCurrentDocument
-        const originalDoc = allDocs.find(d => d.id === doc.id);
-        if (originalDoc) setCurrentDocument(originalDoc as Document);
+        const originalDoc = documents.find(d => d.id === doc.id);
+        if (originalDoc) setCurrentDocument(originalDoc);
         break;
       case 'learn':
         // Navigate to learning with this doc
@@ -202,14 +218,65 @@ export default function DocumentsPage() {
       const response = await fetch('/api/documents/seed', { method: 'POST' });
       const data = await response.json();
       if (data.success) {
-        alert(`✅ ${data.message}`);
+        toast.success(data.message);
       } else {
-        alert(`❌ ${data.error || 'Failed to seed'}`);
+        toast.error(data.error || 'Failed to seed');
       }
     } catch (error) {
-      alert('Error seeding vector store');
+      toast.error('Error seeding vector store');
     }
   };
+
+  // Show loading state while fetching
+  if (isLoading || subjectsLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Tài liệu của tôi</h1>
+            <p className="text-gray-600 dark:text-gray-400">Quản lý và tổ chức tài liệu học tập</p>
+          </div>
+        </div>
+        <Card variant="outlined" padding="none">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden animate-pulse">
+                <div className="aspect-video bg-gray-200 dark:bg-gray-700" />
+                <div className="p-4 space-y-3">
+                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4" />
+                  <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/2" />
+                  <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Tài liệu của tôi</h1>
+            <p className="text-gray-600 dark:text-gray-400">Quản lý và tổ chức tài liệu học tập</p>
+          </div>
+        </div>
+        <Card variant="outlined" padding="lg" className="text-center">
+          <AlertCircle className="w-12 h-12 mx-auto mb-4 text-destructive" />
+          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">Không thể tải tài liệu</h3>
+          <p className="text-gray-600 dark:text-gray-400 mb-6">{error}</p>
+          <Button variant="primary" onClick={handleRetry}>
+            <RotateCw className="w-4 h-4 mr-2" />
+            Thử lại
+          </Button>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -513,7 +580,3 @@ function EmptyState({ icon: Icon, title, description, action }: {
     </div>
   );
 }
-
-// Need to import Link
-import Link from 'next/link';
-import { Select } from '@/components/ui/Dropdown';

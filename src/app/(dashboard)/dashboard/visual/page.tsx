@@ -10,6 +10,7 @@ import { Dropdown, DropdownItem } from '@/components/ui/Dropdown';
 import { Modal } from '@/components/ui/Modal';
 import { Progress } from '@/components/ui/Progress';
 import { cn, formatDuration } from '@/lib/utils';
+import { EpsilonNSimulation } from '@/components/learning/EpsilonNSimulation';
 
 const mockVisualizations = [
   { id: '1', title: 'Định nghĩa ε-N của giới hạn', type: 'animation', subject: 'Giải tích phức', topic: 'Chuỗi số', complexity: 'medium', duration: 120, status: 'ready', description: 'Mô phỏng tương tác minh họa định nghĩa epsilon-N cho giới hạn chuỗi số' },
@@ -344,83 +345,100 @@ function VisualizationPlayer({ viz, progress, isPlaying, onTogglePlay, onClose, 
   onReset: () => void;
 }) {
   const config = typeConfig[viz.type as keyof typeof typeConfig] || typeConfig.animation;
+  const isEpsilonN = viz.title === 'Định nghĩa ε-N của giới hạn';
 
   return (
-    <div className="h-[calc(100vh-12rem)] flex flex-col">
+    <div className="h-[calc(100vh-12rem)] flex flex-col bg-white dark:bg-gray-900">
       {/* Player Header */}
-      <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur">
-        <div className="flex items-center gap-4">
-          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center text-2xl', config.color)}>
+      <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur flex-shrink-0">
+        <div className="flex items-center gap-4 flex-1 min-w-0">
+          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0', config.color)}>
             {config.icon}
           </div>
-          <div>
-            <h3 className="font-semibold text-gray-900 dark:text-white">{viz.title}</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{viz.subject} • {viz.topic} • {config.label}</p>
+          <div className="min-w-0">
+            <h3 className="font-semibold text-gray-900 dark:text-white truncate">{viz.title}</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 truncate">{viz.subject} • {viz.topic} • {config.label}</p>
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-shrink-0">
           <Progress value={progress} size="sm" showLabel variant="primary" className="w-48" />
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" onClick={onTogglePlay}>
-              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onReset}>
-              <RotateCcw className="w-5 h-5" />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onClose}>
-              <Minimize className="w-5 h-5" />
-            </Button>
-          </div>
+          {isEpsilonN ? (
+            <>
+              <Button variant="ghost" size="icon" onClick={onReset} aria-label="Khởi động lại">
+                <RotateCcw className="w-5 h-5" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Đóng">
+                <Minimize className="w-5 h-5" />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="icon" onClick={onTogglePlay}>
+                {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onReset}>
+                <RotateCcw className="w-5 h-5" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onClose}>
+                <Minimize className="w-5 h-5" />
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Player Content */}
-      <div className="flex-1 flex items-center justify-center bg-gray-900 relative overflow-hidden">
-        <div className="w-full h-full flex items-center justify-center">
-          {/* Placeholder for actual visualization component */}
-          <div className="text-center text-white p-8">
-            <div className={cn('w-32 h-32 mx-auto mb-6 rounded-2xl flex items-center justify-center text-6xl', config.color)}>
-              {config.icon}
-            </div>
-            <h4 className="text-2xl font-bold mb-4">{viz.title}</h4>
-            <p className="text-gray-400 max-w-xl mx-auto mb-8">{viz.description}</p>
-            <div className="space-y-3 max-w-md mx-auto text-left">
-              <div className="p-4 rounded-xl bg-gray-800/50 border border-gray-700">
-                <p className="font-medium text-white mb-2">Điều khiển mô phỏng:</p>
-                <ul className="space-y-1 text-gray-300 text-sm">
-                  <li>• Kéo thả để xoay/mở rộng (3D)</li>
-                  <li>• Thanh trượt điều chỉnh tham số</li>
-                  <li>• Nút Play/Pause cho hoạt ảnh</li>
-                  <li>• Click vào điểm để xem chi tiết</li>
-                </ul>
+      <div className="flex-1 overflow-hidden bg-gray-900 relative min-h-0">
+        {isEpsilonN ? (
+          <EpsilonNSimulation width={800} height={400} />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <div className="text-center text-white p-8">
+              <div className={cn('w-32 h-32 mx-auto mb-6 rounded-2xl flex items-center justify-center text-6xl', config.color)}>
+                {config.icon}
               </div>
-              <Progress value={progress} size="lg" variant="primary" showLabel />
+              <h4 className="text-2xl font-bold mb-4">{viz.title}</h4>
+              <p className="text-gray-400 max-w-xl mx-auto mb-8">{viz.description}</p>
+              <div className="space-y-3 max-w-md mx-auto text-left">
+                <div className="p-4 rounded-xl bg-gray-800/50 border border-gray-700">
+                  <p className="font-medium text-white mb-2">Điều khiển mô phỏng:</p>
+                  <ul className="space-y-1 text-gray-300 text-sm">
+                    <li>• Kéo thả để xoay/mở rộng (3D)</li>
+                    <li>• Thanh trượt điều chỉnh tham số</li>
+                    <li>• Nút Play/Pause cho hoạt ảnh</li>
+                    <li>• Click vào điểm để xem chi tiết</li>
+                  </ul>
+                </div>
+                <Progress value={progress} size="lg" variant="primary" showLabel />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Controls */}
-      <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur">
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-4">
-            <Badge variant="outline" size="sm" className={config.color}>{config.label}</Badge>
-            <Badge variant="outline" size="sm" className={viz.complexity === 'simple' ? 'success' : viz.complexity === 'medium' ? 'warning' : 'danger'}>
-              {viz.complexity}
-            </Badge>
-            <span className="text-sm text-gray-500 dark:text-gray-400">⏱️ {formatDuration(viz.duration)}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm">
-              <Expand className="w-4 h-4 mr-1" />
-              Toàn màn hình
-            </Button>
-            <Button variant="primary" size="sm" onClick={onClose}>
-              Đóng
-            </Button>
+      {/* Controls - only for non-epsilonN visualizations */}
+      {!isEpsilonN && (
+        <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur flex-shrink-0">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-4">
+              <Badge variant="outline" size="sm" className={config.color}>{config.label}</Badge>
+              <Badge variant="outline" size="sm" className={viz.complexity === 'simple' ? 'success' : viz.complexity === 'medium' ? 'warning' : 'danger'}>
+                {viz.complexity}
+              </Badge>
+              <span className="text-sm text-gray-500 dark:text-gray-400">⏱️ {formatDuration(viz.duration)}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm">
+                <Expand className="w-4 h-4 mr-1" />
+                Toàn màn hình
+              </Button>
+              <Button variant="primary" size="sm" onClick={onClose}>
+                Đóng
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

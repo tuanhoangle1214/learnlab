@@ -1,10 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
-import { vectorStore, generateMockEmbedding, chunkText } from '@/lib/vector-store';
+import { vectorStore, generateMockEmbedding } from '@/lib/vector-store';
 import { NextRequest } from 'next/server';
 import { getAuthenticatedUserId } from '@/lib/auth-helpers';
 
-// Initialize Anthropic client
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'gemini-dev-key-placeholder' });
+// Initialize Google GenAI client only if API key is available
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
+
+// Stable model fallback chain
+const MODEL_PRIMARY = 'gemini-2.0-flash';
+const MODEL_FALLBACK = 'gemini-1.5-flash';
 
 // Enhanced system prompt with better structure
 const SYSTEM_PROMPT = `Bạn là AI Tutor của LearnLab - trợ lý học tập Toán học/Vật lý chuyên nghiệp.
@@ -231,6 +236,21 @@ function detectMode(message: string): string {
   return 'chat';
 }
 
+/**
+ * Try calling Gemini with model fallback
+ */
+async function callGeminiWithFallback(ai: GoogleGenAI, model: string, params: any) {
+  try {
+    return await ai.models.generateContentStream({ model, ...params });
+  } catch (error) {
+    if (model === MODEL_PRIMARY) {
+      console.warn(`Primary model ${MODEL_PRIMARY} failed, trying fallback ${MODEL_FALLBACK}:`, error);
+      return await ai.models.generateContentStream({ model: MODEL_FALLBACK, ...params });
+    }
+    throw error;
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Get authenticated user ID
@@ -262,18 +282,80 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Check if AI is available
+    if (!ai) {
+      const fallbackResponse = `Xin lỗi, AI Tutor chưa được cấu hình (thiếu GEMINI_API_KEY).
+
+Bạn vẫn có thể:
+- Xem lại tài liệu trong mục **Tài liệu**
+- Học các bài học có sẵn trong mục **Học tập**
+- Luyện tập câu hỏi trong mục **Luyện tập**
+
+Khi đã cấu hình API key, tôi sẽ sẵn sàng giúp bạn giải thích khái niệm, giải bài tập, và kiểm tra hiểu bài.`;
+
+      if (!stream) {
+        return new Response(JSON.stringify({
+          content: fallbackResponse,
+          citations: [],
+          followUps: [],
+          mode: 'chat',
+          searchResults: 0,
+          fallback: true
+        }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Streaming fallback response
+      const encoder = new TextEncoder();
+      const readable = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'meta', mode: 'chat', citationsCount: 0, searchResults: 0, fallback: true })}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'citations', citations: [] })}\n\n`));
+          // Simulate streaming
+          const words = fallbackResponse.split(' ');
+          let i = 0;
+          const interval = setInterval(() => {
+            if (i < words.length) {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'delta', content: words[i] + ' ' })}\n\n`));
+              i++;
+            } else {
+              clearInterval(interval);
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'followups', followUps: [] })}\n\n`));
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'done', fullContent: fallbackResponse })}\n\n`));
+              controller.close();
+            }
+          }, 30);
+        }
+      });
+
+      return new Response(readable, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive'
+        }
+      });
+    }
+
     // Detect mode if not provided
     const mode = userMode || detectMode(lastUserMessage.content);
 
-    // Generate embedding for the query
+    // Generate embedding for the query (works even without RAG data)
     const queryEmbedding = generateMockEmbedding(lastUserMessage.content);
 
-    // Hybrid search for relevant chunks
-    const searchResults = hybridSearch(lastUserMessage.content, queryEmbedding, {
-      topK: 8,
-      documentIds,
-      threshold: 0.15
-    });
+    // Hybrid search for relevant chunks - gracefully handles empty vector store
+    let searchResults: SearchResult[] = [];
+    try {
+      searchResults = hybridSearch(lastUserMessage.content, queryEmbedding, {
+        topK: 8,
+        documentIds,
+        threshold: 0.15
+      });
+    } catch (searchError) {
+      console.warn('Vector search failed, continuing without RAG:', searchError);
+      searchResults = [];
+    }
 
     // Build context and citations
     let contextText = '';
@@ -300,6 +382,8 @@ export async function POST(request: NextRequest) {
         });
       }
       contextText += '---\nHãy dùng thông tin trên để trả lời. Nếu không đủ, hãy nói rõ và bổ sung từ kiến thức chung.\n';
+    } else {
+      contextText = 'KHÔNG CÓ DỮ LIỆU RAG (chưa nạp tài liệu hoặc vector store trống). Hãy trả lời dựa trên kiến thức chung của bạn về Toán/Vật lý.\n';
     }
 
     // Add conversation context if available
@@ -327,9 +411,8 @@ export async function POST(request: NextRequest) {
       geminiContents.shift();
     }
 
-    // Call Gemini API with streaming
-    const responseStream = await ai.models.generateContentStream({
-      model: 'gemini-2.5-flash',
+    // Call Gemini API with streaming and model fallback
+    const responseStream = await callGeminiWithFallback(ai, MODEL_PRIMARY, {
       contents: geminiContents,
       config: {
         systemInstruction: SYSTEM_PROMPT,
@@ -366,11 +449,6 @@ export async function POST(request: NextRequest) {
     // Streaming response with enhanced data
     const encoder = new TextEncoder();
     let fullResponse = '';
-    const followUpsPromise = (async () => {
-      // We'll generate follow-ups after streaming completes
-      // For now, return placeholder
-      return generateFollowUpSuggestions(lastUserMessage.content, '', citations, mode);
-    })();
 
     const readable = new ReadableStream({
       async start(controller) {
@@ -431,12 +509,16 @@ export async function GET() {
   return new Response(JSON.stringify({
     status: 'ok',
     message: 'Enhanced Tutor API ready',
+    apiKeyConfigured: !!GEMINI_API_KEY,
+    primaryModel: MODEL_PRIMARY,
+    fallbackModel: MODEL_FALLBACK,
     features: [
       'Hybrid search (semantic + keyword)',
       'Structured citations with relevance scores',
       'Follow-up suggestions',
       'Mode detection (explain, step-by-step, check, visualize, prereq)',
-      'Conversation context awareness'
+      'Conversation context awareness',
+      'Graceful fallback when API key missing or RAG empty'
     ],
     vectorStoreStats: {
       documents: vectorStore.getDocumentIds().length,

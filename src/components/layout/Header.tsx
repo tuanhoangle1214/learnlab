@@ -44,18 +44,18 @@ export function Header() {
 
   const getPageTitle = () => {
     const paths = pathname.split('/').filter(Boolean);
-    if (paths.length === 0 || (paths[0] === 'dashboard' && paths.length === 1)) return 'Dashboard';
+    if (paths.length === 0 || (paths[0] === 'dashboard' && paths.length === 1)) return 'Tổng quan';
     const titles: Record<string, string> = {
-      documents: 'Tài liệu của tôi',
-      learning: 'Không gian học tập',
-      visual: 'Visual Learning',
-      map: 'Knowledge Map',
-      practice: 'Practice Lab',
+      documents: 'Tài liệu',
+      learning: 'Học tập',
+      visual: 'Trực quan hóa',
+      map: 'Bản đồ tri thức',
+      practice: 'Luyện tập',
       tutor: 'AI Tutor',
-      progress: 'Tiến độ học tập',
+      progress: 'Tiến độ',
       settings: 'Cài đặt',
     };
-    return titles[paths[1]] || 'Dashboard';
+    return titles[paths[1]] || 'Tổng quan';
   };
 
   return (

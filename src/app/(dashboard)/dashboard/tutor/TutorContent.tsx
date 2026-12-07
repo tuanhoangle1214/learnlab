@@ -80,25 +80,35 @@ export function TutorContent() {
     };
   }, []);
 
-  const handleSend = useCallback(async () => {
-    if (!inputValue.trim() && attachedFiles.length === 0) return;
+  // Use refs to access latest messages without stale closure
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
+  const handleSend = useCallback(async () => {
+    // Use refs to get current values without depending on them in deps
+    const currentInput = inputValue;
+    const currentAttachedFiles = attachedFiles;
+    const currentDocId = docId;
+
+    if (!currentInput.trim() && currentAttachedFiles.length === 0) return;
+
+    // Create user message
     const userMessage: Message = {
-      id: Date.now().toString(),
+      id: `user-${Date.now()}`,
       role: 'user',
-      content: inputValue,
+      content: currentInput,
       timestamp: new Date(),
     };
 
+    // Add user message immediately using functional update
     setMessages(prev => [...prev, userMessage]);
-    const currentInput = inputValue;
     setInputValue('');
     setAttachedFiles([]);
     setShowSuggestions(false);
     setIsTyping(true);
 
     // Create placeholder for streaming assistant message
-    const assistantMessageId = Date.now().toString();
+    const assistantMessageId = `assistant-${Date.now()}`;
     const assistantMessage: Message = {
       id: assistantMessageId,
       role: 'assistant',
@@ -109,14 +119,17 @@ export function TutorContent() {
     setMessages(prev => [...prev, assistantMessage]);
     setStreamingMessageId(assistantMessageId);
 
+    // Prepare message history for API (use ref to avoid stale closure)
+    const messageHistory = [...messagesRef.current, userMessage].map(m => ({ role: m.role, content: m.content }));
+
     try {
       // Call streaming API
       const response = await fetch('/api/tutor/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: [...messages, userMessage].map(m => ({ role: m.role, content: m.content })),
-          documentIds: docId ? [docId] : undefined,
+          messages: messageHistory,
+          documentIds: currentDocId ? [currentDocId] : undefined,
           stream: true,
         }),
       });
@@ -148,6 +161,7 @@ export function TutorContent() {
             if (data.type === 'references') {
               references = data.references;
             } else if (data.type === 'delta') {
+              // Use functional update to avoid stale state
               setMessages(prev => prev.map(m =>
                 m.id === assistantMessageId ? { ...m, content: m.content + data.content } : m
               ));
@@ -165,6 +179,7 @@ export function TutorContent() {
       }
     } catch (error) {
       console.error('Tutor API error:', error);
+      // Only update the assistant message, not user messages
       setMessages(prev => prev.map(m =>
         m.id === assistantMessageId
           ? { ...m, content: 'Xin lỗi, đã có lỗi xảy ra. Vui lòng thử lại.', isStreaming: false }
@@ -173,7 +188,7 @@ export function TutorContent() {
       setIsTyping(false);
       setStreamingMessageId(null);
     }
-  }, [inputValue, attachedFiles, messages, docId]);
+  }, [inputValue, attachedFiles, docId]); // Only depend on values that trigger send
 
   const handleQuickAction = (action: string) => {
     const prompts: Record<string, string> = {
@@ -197,7 +212,7 @@ export function TutorContent() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-5rem)] overflow-hidden">
+    <div className="flex h-[calc(100vh-4rem)] overflow-hidden">
       {/* Sidebar - Chat History & Context */}
       <aside className="w-80 lg:w-96 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col hidden lg:flex">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">

@@ -16,6 +16,20 @@ import { cn, formatDuration } from '@/lib/utils';
 import { MarkdownRenderer } from '@/components/learning/MarkdownRenderer';
 import { FormulaRenderer } from '@/components/learning/FormulaRenderer';
 
+// Custom scrollbar styles for TOC sidebar (dark theme)
+const tocScrollbarStyles = `
+  .toc-scrollbar::-webkit-scrollbar { width: 6px; }
+  .toc-scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .toc-scrollbar::-webkit-scrollbar-thumb {
+    background: #4b5563;
+    border-radius: 3px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  .toc-scrollbar::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+  .toc-scrollbar { scrollbar-width: thin; scrollbar-color: #4b5563 transparent; }
+`;
+
 const mockLesson = {
   id: '1',
   documentId: '1',
@@ -171,6 +185,21 @@ export function LearningContent() {
   const [showTOC, setShowTOC] = useState(false);
   const [completedSections, setCompletedSections] = useState<Set<number>>(new Set());
 
+  // Inject custom scrollbar styles for TOC sidebar
+  useEffect(() => {
+    const styleId = 'toc-scrollbar-styles';
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement('style');
+      style.id = styleId;
+      style.textContent = tocScrollbarStyles;
+      document.head.appendChild(style);
+    }
+    return () => {
+      const style = document.getElementById(styleId);
+      if (style) style.remove();
+    };
+  }, []);
+
   const lesson = currentLesson || mockLesson;
   const currentSection = lesson.sections[currentSectionIndex];
   const totalSections = lesson.sections.length;
@@ -200,16 +229,19 @@ export function LearningContent() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-5rem)] overflow-hidden">
+    <div className="flex min-h-[calc(100vh-4rem)] bg-gray-50 dark:bg-gray-950">
       {/* Sidebar - Table of Contents */}
-      <aside className={cn('w-72 lg:w-80 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col hidden lg:flex', !showTOC && 'translate-x-full')}>
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+      <aside className={cn(
+        'w-72 lg:w-80 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col hidden lg:flex',
+        !showTOC && 'translate-x-full'
+      )}>
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between flex-shrink-0">
           <h3 className="font-semibold text-gray-900 dark:text-white">Mục lục bài học</h3>
           <Button variant="ghost" size="icon" onClick={() => setShowTOC(false)} className="lg:hidden">
             <ChevronLeft className="w-5 h-5" />
           </Button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+        <div className="flex-1 overflow-y-auto p-4 space-y-2 toc-scrollbar">
           {lesson.sections.map((section, index) => {
             const isActive = index === currentSectionIndex;
             const isCompleted = completedSections.has(index);
@@ -259,9 +291,9 @@ export function LearningContent() {
       </button>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur">
+        <header className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur flex-shrink-0">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" onClick={handlePrev} disabled={currentSectionIndex === 0} className="lg:hidden">
               <ChevronLeft className="w-5 h-5" />
@@ -282,7 +314,7 @@ export function LearningContent() {
         </header>
 
         {/* Progress Bar */}
-        <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur">
+        <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 backdrop-blur flex-shrink-0">
           <div className="flex items-center gap-4">
             <Progress value={progress} className="flex-1" size="md" variant="primary" />
             <span className="text-sm font-medium text-gray-600 dark:text-gray-400 w-16 text-right">
@@ -292,7 +324,7 @@ export function LearningContent() {
         </div>
 
         {/* Lesson Content */}
-        <div className="flex-1 overflow-y-auto p-6 lg:p-8">
+        <div className="flex-1 overflow-y-auto p-6 lg:p-8 min-h-0">
           <div className="max-w-3xl mx-auto space-y-8 animate-fade-in">
             {/* Section Header */}
             <div className="flex items-center gap-4 mb-6">
